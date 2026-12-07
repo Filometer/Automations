@@ -24,4 +24,4 @@ I build automations that take real workload off teams and make sure nothing slip
 Automation & AI Agent Developer
 
 - Email: [filometer95@gmail.com](mailto:filometer95@gmail.com)
-- LinkedIn: [Amoo Samuel Akinkunmi](https://www.linkedin.com/in/amoo-samuel-akinkunmi2022)
+- LinkedIn: [Amoo Samuel Akinkunmi](https://www.linkedin.com/in/amoo-samuel-akinkunmi-2026now)
