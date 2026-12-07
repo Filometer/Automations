@@ -3,6 +3,7 @@
 An n8n workflow that takes a participant from **enrollment form to verified payment**, with automatic collection of the second instalment 30 days later. It handles fee calculation, duplicate-enrollment protection, Paystack checkout, secure payment verification, payment tracking, confirmation emails and balance reminders, with no manual follow-up.
 
 ![Overview](images/overview.png)
+![Workflow from n8n](images/payment_workflow.png)
 
 ## The problem it solves
 
