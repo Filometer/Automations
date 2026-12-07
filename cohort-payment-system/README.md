@@ -187,4 +187,4 @@ n8n · Paystack API · Brevo · n8n Data Tables · JavaScript (Code nodes)
 ## Author
 
 **Amoo Samuel Akinkunmi**: Automation & AI Agent Developer
-[LinkedIn](https://www.linkedin.com/in/amoo-samuel-akinkunmi2022) · filometer95@gmail.com
+[LinkedIn](https://www.linkedin.com/in/amoo-samuel-akinkunmi-2026now) · filometer95@gmail.com
