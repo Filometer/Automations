@@ -1,27 +1,24 @@
-# Automations
-A collection of real-world business automation and AI agent
-projects, built with n8n, make and zapier. Each project solves an actual business
-problem, with a focus on the hard parts: decision logic, edge
-cases, and reliable handling of dates, data, and failures.
+# FiloTech AI Automation Cohort – Payment System
 
-## Projects
-| Project | What it does | Key skills |
-|---|---|---|
-| [Customer Service Agent](./customer-service-agent) | AI chatbot that answers enquiries, books meetings, and captures qualified leads | AI agents, tool use, Google Calendar & Sheets, prompt design |
-| [RAG Knowledge Base](./rag-knowledge-base) | AI assistant that answers from company documents using retrieval-augmented generation, and logs what it can't answer | RAG, embeddings, vector databases (Pinecone), document ingestion |
-| [Lead Capture & CRM Routing](./make-lead-capture) | Auto-captures leads, removes duplicates, scores and routes them by budget, logs to a CRM, and emails the right rep | Make.com, Google Sheets, Gmail, routing & scoring logic |
-| [Zapier Automations](./zapier-automations) | An inquiry-capture workflow and an AI content pipeline that generates and posts to LinkedIn | Zapier, Google Forms & Sheets, Gmail, OpenAI, LinkedIn, filters |
-| [Dispatch Planner Agent](./dispatch-planner-agent) | AI agent that reads daily orders and fleet data, builds an optimized delivery plan respecting vehicle capacity, zones, and time windows, routes it through human approval, then notifies each driver individually via WhatsApp | AI agents, human-in-the-loop design, Google Sheets, WhatsApp Business API, n8n workflow orchestration |
+n8n workflow that handles enrollment and payment for the FiloTech Analytics AI Automation cohort.
 
-## About
-I build automations that take real workload off teams and make
-sure nothing slips through the cracks. Most of these run on free
-or low-cost tools.
+## What it does
+1. **Enrollment webhook** – validates the enrollment, calculates the amount, and blocks duplicate enrollments (409).
+2. **Paystack checkout** – initializes a Paystack transaction, saves the participant and a pending transaction, and returns the checkout URL.
+3. **Paystack webhook** – verifies the transaction with Paystack, uses an idempotency lock, and updates the participant's payment status.
+4. **Confirmation email** – sends a payment confirmation via Brevo.
+5. **Balance follow-up** – for part payments, waits 30 days, re-checks, and sends a balance payment link if still unpaid.
+6. **Failures** – failed, abandoned, or mismatched payments are marked as not successful.
 
+## Stack
+n8n · Paystack · Brevo · n8n Data Tables
 
-## Author
-**Amoo Samuel Akinkunmi**
+## Setup
+1. In n8n: **Workflows → Import from File** and select `workflow.json`.
+2. Create these credentials and reassign them on the relevant nodes:
+   - **Paystack secret key** (HTTP custom auth, header `Authorization: Bearer <key>`)
+   - **Brevo API key**
+3. Recreate the Data Tables the workflow uses (participants and transactions).
+4. Point your enrollment form at the Enrollment Webhook URL and set the Paystack dashboard webhook to the Paystack Webhook URL.
 
-Automation & AI Agent Developer
-- Email: filometer95@gmail.com
-- LinkedIn: [Amoo Samuel Akinkunmi](https://www.linkedin.com/in/amoo-samuel-akinkunmi2022)
+> No secrets are stored in this repo. The export only contains n8n credential references, never the keys.

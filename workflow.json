@@ -1,0 +1,1373 @@
+{
+  "name": "FILO TECH – AI AUTOMATION COHORT PAYMENT SYSTEM",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## FILO TECH – AI AUTOMATION COHORT PAYMENT SYSTEM\nFilo Tech Analytics Limited. Paystack (TEST mode) + Brevo + n8n Data Tables.\n\n**Fees (NGN):** Virtual 120,000 | Physical 180,000. Installment = 50% now + 50% exactly 30 days after the first successful payment.\n\n**Flow 1 – Enrollment** `POST /webhook/filo-cohort-enroll` body: name, email, phone, training_format (virtual|physical), payment_option (full|installment). Returns `checkout_url`.\n\n**Flow 2 – Paystack webhook** `POST /webhook/filo-paystack-webhook`. The event is NEVER trusted: every reference is re-verified with GET /transaction/verify/:reference, then amount, currency and reference are checked against the stored expected amount.\n\n**Duplicate protection:** transaction rows are keyed by reference; the row is atomically claimed (status != SUCCESS -> SUCCESS) before any money is recorded.\n\n**Balance:** after the first installment, a Wait node resumes at first_paid_at + 30 days, re-reads the record, skips if paid, otherwise creates a new Paystack link and emails it via Brevo.\n\n**Secrets:** Paystack key lives only in the n8n credential (Authorization header). Never written to emails, responses or data tables.\n\n**Manual config:** Paystack TEST secret key credential, Brevo credential + verified sender, set the webhook URL in the Paystack dashboard, publish.",
+        "height": 904,
+        "width": 816
+      },
+      "id": "c2c13af2-13b2-402a-9b24-e2e6ffba2ff4",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5008,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "filo-cohort-enroll",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "df1f83a3-2922-4133-a168-141728547877",
+      "name": "Enrollment Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        352,
+        592
+      ],
+      "webhookId": "6f2feda8-d25f-4257-92e6-255fbb112722"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst name = String(b.name || b.full_name || '').trim();\nconst email = String(b.email || '').trim().toLowerCase();\nconst phone = String(b.phone || b.phone_number || '').trim();\nconst fmt = String(b.training_format || b.format || '').trim().toLowerCase();\nlet opt = String(b.payment_option || '').trim().toLowerCase();\nif (opt.startsWith('instal')) opt = 'installment';\nif (opt.startsWith('full')) opt = 'full';\nconst fees = { virtual: 120000, physical: 180000 };\nconst errors = [];\nif (name.length < 2) errors.push('name is required');\nif (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) errors.push('a valid email is required');\nif (phone.replace(/\\D/g, '').length < 7) errors.push('a valid phone number is required');\nif (!fees[fmt]) errors.push('training_format must be virtual or physical');\nif (opt !== 'full' && opt !== 'installment') errors.push('payment_option must be full or installment');\nconst valid = errors.length === 0;\nconst total = valid ? fees[fmt] : 0;\nconst amount = valid ? (opt === 'installment' ? total / 2 : total) : 0;\nreturn [{ json: { valid, errors, full_name: name, email, phone, training_format: fmt, payment_option: opt, total_fee: total, first_payment_amount: amount } }];"
+      },
+      "id": "024cbe49-0a3c-4d8f-ab28-27de19c6b7b3",
+      "name": "Validate & Calculate Amount",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "v1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9aa99f22-b734-494b-abba-f6089ddc4f99",
+      "name": "Is Enrollment Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        848,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SAPrnmXZjHn3KGps",
+          "cachedResultName": "filo_cohort_participants"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "keyValue": "={{ $json.email }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "6395f196-925e-4a34-b73e-80f5c37c5952",
+      "name": "Find Existing Enrollments",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1072,
+        432
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && r.enrollment_id);\nconst fmt = $('Validate & Calculate Amount').first().json.training_format;\nconst blocked = rows.some(r => r.training_format === fmt && (r.payment_status === 'FULLY PAID' || r.payment_status === 'PARTIALLY PAID'));\nreturn [{ json: { blocked } }];"
+      },
+      "id": "bae7914f-d6b1-4ebc-a593-eee0fb9be0e6",
+      "name": "Check Already Enrolled",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1296,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1",
+              "leftValue": "={{ $json.blocked }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1204200c-448e-4030-b2a0-fceddeb2807a",
+      "name": "Already Enrolled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"success\":false,\"error\":\"This email already has an active enrollment for this training format. Contact Filo Tech support.\"}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "1bed5ef0-b108-49cb-b0a8-5915e6cc8ac1",
+      "name": "Respond 409 Already Enrolled",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1744,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Validate & Calculate Amount').first().json;\nconst rand = Math.random().toString(36).slice(2, 8).toUpperCase();\nconst enrollment_id = 'ENR-' + Date.now().toString(36).toUpperCase() + rand;\nconst reference = 'FILO-' + enrollment_id + '-1';\nconst installment = v.payment_option === 'installment';\nconst payload = {\n  email: v.email,\n  amount: Math.round(v.first_payment_amount * 100),\n  currency: 'NGN',\n  reference,\n  metadata: {\n    enrollment_id,\n    full_name: v.full_name,\n    phone: v.phone,\n    training_format: v.training_format,\n    payment_option: v.payment_option,\n    payment_type: 'FIRST',\n    total_fee_ngn: v.total_fee,\n    amount_ngn: v.first_payment_amount,\n    business: 'Filo Tech Analytics Limited',\n    custom_fields: [\n      { display_name: 'Participant', variable_name: 'participant', value: v.full_name },\n      { display_name: 'Training', variable_name: 'training', value: v.training_format + ' / ' + v.payment_option }\n    ]\n  }\n};\nreturn [{ json: { ...v, enrollment_id, reference, installment, outstanding_balance: v.total_fee - v.first_payment_amount, paystackPayload: payload } }];"
+      },
+      "id": "7352494e-6224-4acd-94e6-fe25e57d52a5",
+      "name": "Prepare Paystack Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1744,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.paystack.co/transaction/initialize",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.paystackPayload) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "79f698e6-58d4-40bd-9988-48a0a7ddf887",
+      "name": "Initialize Paystack Transaction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1968,
+        528
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "rsWiyv9dv5vm56LT",
+          "name": "Paystack LIVE Secret Key (Filo-Tech A)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SAPrnmXZjHn3KGps",
+          "cachedResultName": "filo_cohort_participants"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "enrollment_id": "={{ $('Prepare Paystack Payload').first().json.enrollment_id }}",
+            "full_name": "={{ $('Prepare Paystack Payload').first().json.full_name }}",
+            "email": "={{ $('Prepare Paystack Payload').first().json.email }}",
+            "phone": "={{ $('Prepare Paystack Payload').first().json.phone }}",
+            "training_format": "={{ $('Prepare Paystack Payload').first().json.training_format }}",
+            "payment_option": "={{ $('Prepare Paystack Payload').first().json.payment_option }}",
+            "total_fee": "={{ $('Prepare Paystack Payload').first().json.total_fee }}",
+            "first_payment_amount": "={{ $('Prepare Paystack Payload').first().json.first_payment_amount }}",
+            "amount_paid": 0,
+            "outstanding_balance": "={{ $('Prepare Paystack Payload').first().json.total_fee }}",
+            "payment_status": "PENDING",
+            "first_reference": "={{ $('Prepare Paystack Payload').first().json.reference }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "65cbd592-f81e-4cc3-8496-7a205a7caf9d",
+      "name": "Save Participant Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2192,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0vlL54spQwIdZIsQ",
+          "cachedResultName": "filo_payment_transactions"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "reference": "={{ $('Prepare Paystack Payload').first().json.reference }}",
+            "enrollment_id": "={{ $('Prepare Paystack Payload').first().json.enrollment_id }}",
+            "payment_type": "FIRST",
+            "amount_expected": "={{ $('Prepare Paystack Payload').first().json.first_payment_amount }}",
+            "amount_paid": 0,
+            "currency": "NGN",
+            "status": "PENDING",
+            "gateway_status": "initialized"
+          }
+        },
+        "options": {}
+      },
+      "id": "2ebdc818-f3af-4893-a0d4-b30f38805f7f",
+      "name": "Save Pending Transaction",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2416,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, enrollment_id: $(\"Prepare Paystack Payload\").first().json.enrollment_id, reference: $(\"Prepare Paystack Payload\").first().json.reference, amount_ngn: $(\"Prepare Paystack Payload\").first().json.first_payment_amount, total_fee_ngn: $(\"Prepare Paystack Payload\").first().json.total_fee, currency: \"NGN\", checkout_url: $(\"Initialize Paystack Transaction\").first().json.data.authorization_url }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "07f38bf3-5502-4617-8891-84fc4cde9a38",
+      "name": "Respond Checkout URL",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2640,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"success\":false,\"error\":\"Could not start payment right now. Please try again shortly.\"}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "5a725d49-3715-4421-a522-5bcf4e77d7fe",
+      "name": "Respond 502 Payment Init Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2192,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: \"Invalid enrollment details\", details: $json.errors }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "739e8dae-c7b5-43a1-8e8f-825dbcbf4580",
+      "name": "Respond 400 Invalid Enrollment",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1072,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "filo-paystack-webhook",
+        "options": {
+          "responseCode": {
+            "values": {}
+          }
+        }
+      },
+      "id": "5763d2f4-eff3-4461-94f4-d628e2a370c2",
+      "name": "Paystack Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        352,
+        816
+      ],
+      "webhookId": "5b07c111-3878-48ec-abf6-a8a602c677e2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst reference = body.data && body.data.reference ? String(body.data.reference) : '';\nif (!reference) return [];\nreturn [{ json: { reference, event: String(body.event || '') } }];"
+      },
+      "id": "744769fe-d5fe-4386-ada5-e2c3426f1756",
+      "name": "Extract Reference",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.paystack.co/transaction/verify/{{ encodeURIComponent($json.reference) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "218ec624-ce1a-42e1-b6fa-962a232d5a1e",
+      "name": "Verify Paystack Transaction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        992,
+        1248
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "rsWiyv9dv5vm56LT",
+          "name": "Paystack LIVE Secret Key (Filo-Tech A)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0vlL54spQwIdZIsQ",
+          "cachedResultName": "filo_payment_transactions"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "keyValue": "={{ $('Extract Reference').first().json.reference }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "cdacfd0d-39da-4f62-ba93-be555e94e878",
+      "name": "Find Transaction Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1216,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Verify Paystack Transaction').first().json || {};\nconst d = v.data || {};\nconst tx = $('Find Transaction Record').first().json;\nconst expectedKobo = Math.round(Number(tx.amount_expected) * 100);\nconst gw = String(d.status || 'unknown').toLowerCase();\nlet decision = 'ignore';\nlet newStatus = '';\nif (tx.status === 'SUCCESS') {\n  decision = 'ignore'; // duplicate webhook / already processed\n} else if (v.status === true && gw === 'success') {\n  if (d.reference === tx.reference && d.currency === 'NGN' && Number(d.amount) === expectedKobo) {\n    decision = 'process';\n  } else {\n    decision = 'update_status'; newStatus = 'AMOUNT_MISMATCH';\n  }\n} else if (['failed', 'abandoned', 'reversed'].includes(gw)) {\n  decision = 'update_status'; newStatus = gw.toUpperCase();\n}\nreturn [{ json: { decision, newStatus, gateway_status: gw, reference: tx.reference } }];"
+      },
+      "id": "20f1a998-e405-4ac7-bcc7-fa6f747cd34f",
+      "name": "Evaluate Verification Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "p1",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "process",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4ce426a1-884c-4b12-9fd4-ceb2f855865d",
+      "name": "Payment Verified & Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1744,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0vlL54spQwIdZIsQ",
+          "cachedResultName": "filo_payment_transactions"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "keyValue": "={{ $json.reference }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "neq",
+              "keyValue": "SUCCESS"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "SUCCESS",
+            "gateway_status": "success",
+            "amount_paid": "={{ $('Verify Paystack Transaction').first().json.data.amount / 100 }}",
+            "paid_at": "={{ $('Verify Paystack Transaction').first().json.data.paid_at }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "b874e1e9-650a-4a95-a8a3-f210c03b99fc",
+      "name": "Claim Transaction (Idempotency Lock)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1968,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SAPrnmXZjHn3KGps",
+          "cachedResultName": "filo_cohort_participants"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enrollment_id",
+              "keyValue": "={{ $('Find Transaction Record').first().json.enrollment_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "ea3a8089-339a-4eab-bfc7-786c1bb39a90",
+      "name": "Get Participant Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2192,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const tx = $('Find Transaction Record').first().json;\nconst p = $('Get Participant Record').first().json;\nconst d = $('Verify Paystack Transaction').first().json.data;\nconst paid = Number(d.amount) / 100;\nconst total = Number(p.total_fee);\nconst newPaid = Number(p.amount_paid || 0) + paid;\nconst outstanding = Math.max(total - newPaid, 0);\nconst isBalance = tx.payment_type === 'BALANCE';\nconst status = outstanding <= 0 ? 'FULLY PAID' : 'PARTIALLY PAID';\nconst paidAt = d.paid_at || new Date().toISOString();\nconst firstPaidAt = isBalance ? (p.first_paid_at || paidAt) : paidAt;\nconst balanceDueAt = (!isBalance && outstanding > 0) ? new Date(new Date(paidAt).getTime() + 30 * 86400000).toISOString() : (p.balance_due_at || '');\nconst fmt = n => 'NGN ' + Number(n).toLocaleString('en-NG');\nconst esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst name = esc(p.full_name);\nconst training = esc(p.training_format) + ' training';\nlet subject, html;\nif (isBalance) {\n  subject = 'Fully paid - Filo Tech AI Automation Cohort';\n  html = '<p>Hello ' + name + ',</p><p>We have received your balance payment of <b>' + fmt(paid) + '</b>. Your ' + training + ' fee of <b>' + fmt(total) + '</b> is now <b>FULLY PAID</b>.</p><p>Reference: ' + esc(tx.reference) + '</p><p>Thank you for choosing Filo Tech Analytics Limited.</p>';\n} else if (outstanding > 0) {\n  subject = 'Payment received - Filo Tech AI Automation Cohort';\n  html = '<p>Hello ' + name + ',</p><p>We have received your first installment of <b>' + fmt(paid) + '</b> for the ' + training + '.</p><p>Total fee: ' + fmt(total) + '<br>Paid so far: ' + fmt(newPaid) + '<br>Outstanding balance: <b>' + fmt(outstanding) + '</b>, due on <b>' + balanceDueAt.slice(0, 10) + '</b>. We will email you a secure payment link then.</p><p>Reference: ' + esc(tx.reference) + '</p><p>Filo Tech Analytics Limited</p>';\n} else {\n  subject = 'Payment confirmed - Filo Tech AI Automation Cohort';\n  html = '<p>Hello ' + name + ',</p><p>We have received your full payment of <b>' + fmt(paid) + '</b> for the ' + training + '. Your enrollment is <b>FULLY PAID</b>.</p><p>Reference: ' + esc(tx.reference) + '</p><p>Filo Tech Analytics Limited</p>';\n}\nreturn [{ json: { enrollment_id: p.enrollment_id, email: p.email, payment_type: tx.payment_type, isBalance, installmentPending: outstanding > 0, amount_paid: newPaid, outstanding_balance: outstanding, payment_status: status, first_paid_at: firstPaidAt, balance_due_at: balanceDueAt, balance_paid_at: isBalance ? paidAt : '', emailSubject: subject, emailHtml: html } }];"
+      },
+      "id": "2b19e2b2-62b9-4c9a-baf7-8f0119f0a52c",
+      "name": "Compute Payment Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2416,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SAPrnmXZjHn3KGps",
+          "cachedResultName": "filo_cohort_participants"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enrollment_id",
+              "keyValue": "={{ $json.enrollment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "amount_paid": "={{ $json.amount_paid }}",
+            "outstanding_balance": "={{ $json.outstanding_balance }}",
+            "payment_status": "={{ $json.payment_status }}",
+            "first_paid_at": "={{ $json.first_paid_at }}",
+            "balance_due_at": "={{ $json.balance_due_at }}",
+            "balance_paid_at": "={{ $json.balance_paid_at }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "e3a816c7-4e10-43ed-b061-8114d4de49ab",
+      "name": "Update Participant Payment Status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1",
+              "leftValue": "={{ $('Compute Payment Update').first().json.isBalance }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ed345e2c-de7f-41ef-beb0-2637668ed40e",
+      "name": "Is Balance Payment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2864,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "sendHTML": true,
+        "subject": "={{ $('Compute Payment Update').first().json.emailSubject }}",
+        "htmlContent": "={{ $('Compute Payment Update').first().json.emailHtml }}",
+        "sender": "filometer95@gmail.com",
+        "recipients": "={{ $('Compute Payment Update').first().json.email }}",
+        "additionalFields": {},
+        "requestOptions": {}
+      },
+      "id": "03a48538-0594-4667-a6d1-3d08e7f406c9",
+      "name": "Send Payment Confirmation Email",
+      "type": "n8n-nodes-base.sendInBlue",
+      "typeVersion": 1.1,
+      "position": [
+        3088,
+        1424
+      ],
+      "credentials": {
+        "sendInBlueApi": {
+          "id": "TnRPCln4H7dcBiHU",
+          "name": "Brevo account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "i1",
+              "leftValue": "={{ $('Compute Payment Update').first().json.installmentPending }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6dcbe828-df3a-490f-a1d5-4662a0e3ab6f",
+      "name": "Balance Outstanding?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3312,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $('Compute Payment Update').first().json.balance_due_at }}"
+      },
+      "id": "91f95685-4071-492f-bceb-a12333d86a21",
+      "name": "Wait Until 30 Days After First Payment",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2992,
+        480
+      ],
+      "webhookId": "fa4ea52e-8ea0-4cc5-b75e-7372b13441d3"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SAPrnmXZjHn3KGps",
+          "cachedResultName": "filo_cohort_participants"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enrollment_id",
+              "keyValue": "={{ $('Compute Payment Update').first().json.enrollment_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "09aacc6f-29ca-49dc-b042-87f0817290ed",
+      "name": "Re-check Current Payment Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3216,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "o1",
+              "leftValue": "={{ Number($json.outstanding_balance) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            },
+            {
+              "id": "o2",
+              "leftValue": "={{ $json.payment_status }}",
+              "rightValue": "FULLY PAID",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "23ec386c-4f01-4c69-9842-a19178eb32a5",
+      "name": "Balance Still Unpaid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3440,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json;\nconst reference = 'FILO-' + p.enrollment_id + '-BAL-' + Date.now().toString(36).toUpperCase();\nconst outstanding = Number(p.outstanding_balance);\nconst payload = {\n  email: p.email,\n  amount: Math.round(outstanding * 100),\n  currency: 'NGN',\n  reference,\n  metadata: {\n    enrollment_id: p.enrollment_id,\n    full_name: p.full_name,\n    training_format: p.training_format,\n    payment_type: 'BALANCE',\n    total_fee_ngn: Number(p.total_fee),\n    amount_ngn: outstanding,\n    business: 'Filo Tech Analytics Limited'\n  }\n};\nreturn [{ json: { enrollment_id: p.enrollment_id, email: p.email, full_name: p.full_name, reference, outstanding, paystackPayload: payload } }];"
+      },
+      "id": "7fc8386b-cf7b-49d5-930b-4a454c2cbb01",
+      "name": "Prepare Balance Payment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3664,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.paystack.co/transaction/initialize",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.paystackPayload) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "b3c838f8-4c38-48fe-8da8-445ec58bc508",
+      "name": "Initialize Balance Paystack Transaction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3888,
+        480
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "rsWiyv9dv5vm56LT",
+          "name": "Paystack LIVE Secret Key (Filo-Tech A)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0vlL54spQwIdZIsQ",
+          "cachedResultName": "filo_payment_transactions"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "reference": "={{ $('Prepare Balance Payment').first().json.reference }}",
+            "enrollment_id": "={{ $('Prepare Balance Payment').first().json.enrollment_id }}",
+            "payment_type": "BALANCE",
+            "amount_expected": "={{ $('Prepare Balance Payment').first().json.outstanding }}",
+            "amount_paid": 0,
+            "currency": "NGN",
+            "status": "PENDING",
+            "gateway_status": "initialized"
+          }
+        },
+        "options": {}
+      },
+      "id": "ab60cd83-32b1-4ece-b582-302f4f948bc4",
+      "name": "Save Balance Transaction",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4112,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SAPrnmXZjHn3KGps",
+          "cachedResultName": "filo_cohort_participants"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enrollment_id",
+              "keyValue": "={{ $('Prepare Balance Payment').first().json.enrollment_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "balance_reference": "={{ $('Prepare Balance Payment').first().json.reference }}",
+            "reminder_sent_at": "={{ $now.toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "90bbc093-2ce8-4637-b9a3-bf059daf3cd9",
+      "name": "Record Balance Reference & Reminder",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4336,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "sendHTML": true,
+        "subject": "Balance payment due - Filo Tech AI Automation Cohort",
+        "htmlContent": "={{ '<p>Hello ' + $('Prepare Balance Payment').first().json.full_name + ',</p><p>Your second installment of <b>NGN ' + Number($('Prepare Balance Payment').first().json.outstanding).toLocaleString('en-NG') + '</b> is now due.</p><p><a href=\"' + $('Initialize Balance Paystack Transaction').first().json.data.authorization_url + '\">Pay your balance securely with Paystack</a></p><p>Reference: ' + $('Prepare Balance Payment').first().json.reference + '</p><p>Filo Tech Analytics Limited</p>' }}",
+        "sender": "filometer95@gmail.com",
+        "recipients": "={{ $('Prepare Balance Payment').first().json.email }}",
+        "additionalFields": {},
+        "requestOptions": {}
+      },
+      "id": "785d7111-aef3-4d11-9651-3e5581511bc3",
+      "name": "Send Balance Payment Link Email",
+      "type": "n8n-nodes-base.sendInBlue",
+      "typeVersion": 1.1,
+      "position": [
+        4560,
+        480
+      ],
+      "credentials": {
+        "sendInBlueApi": {
+          "id": "TnRPCln4H7dcBiHU",
+          "name": "Brevo account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "u1",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "update_status",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fc8afc69-5bc2-40a6-a7f1-e34b8211c103",
+      "name": "Failed / Abandoned / Mismatch?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1968,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0vlL54spQwIdZIsQ",
+          "cachedResultName": "filo_payment_transactions"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "keyValue": "={{ $json.reference }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "neq",
+              "keyValue": "SUCCESS"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.newStatus }}",
+            "gateway_status": "={{ $json.gateway_status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "dd5fa587-58cd-4fb9-bb51-d0e07a5408eb",
+      "name": "Mark Transaction Not Successful",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2192,
+        1520
+      ]
+    }
+  ],
+  "connections": {
+    "Enrollment Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate & Calculate Amount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Calculate Amount": {
+      "main": [
+        [
+          {
+            "node": "Is Enrollment Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Enrollment Valid?": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Enrollments",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Invalid Enrollment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Enrollments": {
+      "main": [
+        [
+          {
+            "node": "Check Already Enrolled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Already Enrolled": {
+      "main": [
+        [
+          {
+            "node": "Already Enrolled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Enrolled?": {
+      "main": [
+        [
+          {
+            "node": "Respond 409 Already Enrolled",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Paystack Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Paystack Payload": {
+      "main": [
+        [
+          {
+            "node": "Initialize Paystack Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Paystack Transaction": {
+      "main": [
+        [
+          {
+            "node": "Save Participant Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 502 Payment Init Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Participant Record": {
+      "main": [
+        [
+          {
+            "node": "Save Pending Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Pending Transaction": {
+      "main": [
+        [
+          {
+            "node": "Respond Checkout URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paystack Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Reference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Reference": {
+      "main": [
+        [
+          {
+            "node": "Verify Paystack Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Paystack Transaction": {
+      "main": [
+        [
+          {
+            "node": "Find Transaction Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Transaction Record": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Verification Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Verification Result": {
+      "main": [
+        [
+          {
+            "node": "Payment Verified & Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payment Verified & Valid?": {
+      "main": [
+        [
+          {
+            "node": "Claim Transaction (Idempotency Lock)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed / Abandoned / Mismatch?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Transaction (Idempotency Lock)": {
+      "main": [
+        [
+          {
+            "node": "Get Participant Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Participant Record": {
+      "main": [
+        [
+          {
+            "node": "Compute Payment Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Payment Update": {
+      "main": [
+        [
+          {
+            "node": "Update Participant Payment Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Participant Payment Status": {
+      "main": [
+        [
+          {
+            "node": "Is Balance Payment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Balance Payment?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send Payment Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Payment Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Balance Outstanding?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Balance Outstanding?": {
+      "main": [
+        [
+          {
+            "node": "Wait Until 30 Days After First Payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Until 30 Days After First Payment": {
+      "main": [
+        [
+          {
+            "node": "Re-check Current Payment Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-check Current Payment Record": {
+      "main": [
+        [
+          {
+            "node": "Balance Still Unpaid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Balance Still Unpaid?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Balance Payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Balance Payment": {
+      "main": [
+        [
+          {
+            "node": "Initialize Balance Paystack Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Balance Paystack Transaction": {
+      "main": [
+        [
+          {
+            "node": "Save Balance Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Balance Transaction": {
+      "main": [
+        [
+          {
+            "node": "Record Balance Reference & Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Balance Reference & Reminder": {
+      "main": [
+        [
+          {
+            "node": "Send Balance Payment Link Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed / Abandoned / Mismatch?": {
+      "main": [
+        [
+          {
+            "node": "Mark Transaction Not Successful",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 2,
+  "meta": null,
+  "active": true
+}
