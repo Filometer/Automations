@@ -12,6 +12,7 @@ A collection of real-world business automation and AI agent projects, built with
 | [Zapier Automations](https://github.com/Filometer/Automations/blob/main/zapier-automations) | An inquiry-capture workflow and an AI content pipeline that generates and posts to LinkedIn | Zapier, Google Forms & Sheets, Gmail, OpenAI, LinkedIn, filters |
 | [Dispatch Planner Agent](https://github.com/Filometer/Automations/blob/main/dispatch-planner-agent) | AI agent that reads daily orders and fleet data, builds an optimized delivery plan respecting vehicle capacity, zones, and time windows, routes it through human approval, then notifies each driver individually via WhatsApp | AI agents, human-in-the-loop design, Google Sheets, WhatsApp Business API, n8n workflow orchestration |
 | [Cohort Payment System](https://github.com/Filometer/Automations/blob/main/cohort-payment-system) | Handles course enrollment and Paystack payments end to end, with webhook verification, duplicate-payment protection, confirmation emails, and an automatic balance reminder 30 days after a part payment | n8n, Paystack API, webhooks, idempotency, Brevo, Data Tables |
+| [AI Inquiry Responder](https://github.com/Filometer/Automations/blob/main/make-inquiry-ai-responder) | Captures online-store inquiries, logs them to Sheets, writes a personalised AI reply, routes by budget, emails the customer after a delay, and alerts the sales team on Telegram | Make.com, Tally, Google Gemini, Google Sheets, Gmail, Telegram, error handling |
 
 ## About
 
