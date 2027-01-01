@@ -11,6 +11,7 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 ENV_FILE = Path(__file__).parent.parent / ".env"
 
@@ -38,13 +39,17 @@ def check_database() -> str:
 
 
 def check_gemini() -> str:
-    client = genai.Client(api_key=require("GEMINI_API_KEY"))
+    client = genai.Client(
+        api_key=require("GEMINI_API_KEY"),
+        http_options=types.HttpOptions(timeout=30_000),  # milliseconds
+    )
     model = require("GEMINI_MODEL")
     client.models.generate_content(model=model, contents="Reply with OK")
     return f"{model} answered"
 
 
 def run(name: str, check: Callable[[], str]) -> bool:
+    print(f"...    {name}: checking", flush=True)
     try:
         print(f"[OK]   {name}: {check()}")
         return True
