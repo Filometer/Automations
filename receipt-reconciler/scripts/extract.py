@@ -8,10 +8,10 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import errors, types
+from google.genai import errors
 
 from app.extractor import ExtractionError, extract
+from app.gemini import make_client
 
 
 def main() -> int:
@@ -19,10 +19,7 @@ def main() -> int:
     if len(sys.argv) != 2 or not Path(sys.argv[1]).is_file():
         print("Give the path to one existing file, for example data/samples/001.jpg")
         return 1
-    client = genai.Client(
-        api_key=os.environ["GEMINI_API_KEY"],
-        http_options=types.HttpOptions(timeout=120_000),  # milliseconds
-    )
+    client = make_client()
     print("Reading...", flush=True)
     try:
         result = extract(Path(sys.argv[1]), client, os.environ["GEMINI_MODEL"])

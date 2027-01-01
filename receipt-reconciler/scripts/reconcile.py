@@ -10,11 +10,11 @@ from pathlib import Path
 
 import psycopg
 from dotenv import load_dotenv
-from google import genai
-from google.genai import errors, types
+from google.genai import errors
 
 from app import db
 from app.extractor import ExtractionError, extract
+from app.gemini import make_client
 from app.matching import reconcile
 
 
@@ -27,10 +27,7 @@ def main() -> int:
         print("Give the path to one existing file, then --save if you want it stored")
         return 1
     path = Path(files[0])
-    client = genai.Client(
-        api_key=os.environ["GEMINI_API_KEY"],
-        http_options=types.HttpOptions(timeout=120_000),  # milliseconds
-    )
+    client = make_client()
     print("Reading...", flush=True)
     try:
         result = extract(path, client, os.environ["GEMINI_MODEL"])
