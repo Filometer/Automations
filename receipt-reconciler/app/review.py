@@ -30,9 +30,13 @@ def pending(connection: psycopg.Connection) -> list[dict]:
 def approve(connection: psycopg.Connection, receipt_id: int, fix: Correction) -> str:
     """Save the corrected receipt and return the order's new status."""
     order = connection.execute(
-        "select expected_amount from expected_orders where id = %s for update",
+        "select expected_amount, status from expected_orders where id = %s for update",
         (fix.order_id,),
     ).fetchone()
+    if order is not None and order[1] == "paid":
+        raise LookupError(
+            f"Order {fix.order_id} is already paid. Delete this copy or choose another order"
+        )
     try:
         updated = connection.execute(
             "update reconciled_receipts set order_id = %s, extracted_vendor = %s, "
