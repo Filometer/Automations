@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Real receipts hold names and account numbers. Never commit them.
+data/samples/*
+!data/samples/.gitkeep
+data/ground_truth.json
+
+# Files received by the API (real receipts)
+uploads/
