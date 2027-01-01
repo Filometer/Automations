@@ -51,7 +51,7 @@ def reconcile(result: ExtractionResult, open_orders: list[Order]) -> Decision:
         if name_score(result.vendor_name, order.vendor_name) >= NAME_THRESHOLD
     ]
     if not matches:
-        return Decision(None, (*reasons, "no open order for this vendor"))
+        return Decision(None, (*reasons, "no open order for this customer"))
 
     def gap(order: Order) -> Decimal:
         return abs(order.expected_amount - result.amount)

@@ -3,6 +3,9 @@
 Reads receipts, PDF invoices and bank transfer screenshots, matches them to
 expected orders, and sends doubtful cases to a person for review.
 
+It tracks money **customers pay you**. In the code and database, `vendor_name`
+holds the customer's name.
+
 ## Status
 
 - [x] Phase 1: schemas, database tables, test data format

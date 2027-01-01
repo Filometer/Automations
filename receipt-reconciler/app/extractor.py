@@ -1,5 +1,6 @@
 """Read one receipt, invoice or transfer screenshot with Gemini."""
 
+import os
 from pathlib import Path
 
 from google import genai
@@ -21,7 +22,10 @@ It is a handwritten receipt, a PDF invoice or a bank transfer screenshot.
 
 Rules:
 - Copy only what is visible. Never guess. Use null for a missing date or reference.
-- vendor_name is the business being paid. On a transfer, that is the recipient.
+- vendor_name is the customer who is paying, never the business being paid.
+  On a transfer, that is the sender. On an invoice, it is the "Bill to" name.
+  On a receipt, it is the "Received from" or customer name. If the document
+  shows only one name, use it.
 - amount is the total paid or due, as plain digits such as 45000.00. Exclude fees.
 - currency is a three-letter code such as NGN.
 - transaction_date is YYYY-MM-DD. Nigerian documents write the day before the month.
@@ -53,6 +57,14 @@ class _Reply(BaseModel):
     confidence_score: int
 
 
+def build_prompt() -> str:
+    """Naming our own business helps the model not mistake it for the customer."""
+    own_name = os.getenv("BUSINESS_NAME", "").strip()
+    if not own_name:
+        return PROMPT
+    return f"{PROMPT}- The business being paid is {own_name!r}. Do not return it as vendor_name.\n"
+
+
 def extract(path: Path, client: genai.Client, model: str) -> ExtractionResult:
     media_type = MEDIA_TYPES.get(path.suffix.lower())
     if media_type is None:
@@ -61,7 +73,7 @@ def extract(path: Path, client: genai.Client, model: str) -> ExtractionResult:
         model=model,
         contents=[
             types.Part.from_bytes(data=path.read_bytes(), mime_type=media_type),
-            PROMPT,
+            build_prompt(),
         ],
         config=types.GenerateContentConfig(
             response_mime_type="application/json",

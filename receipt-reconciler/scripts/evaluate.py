@@ -67,7 +67,7 @@ def main() -> int:
         print(f"\nModel: {model}   Files scored: {len(scores)}\n")
         print("| Field | Accuracy |\n|---|---|")
         for field, value in accuracy(scores).items():
-            print(f"| {field.capitalize()} | {value:.0f}% |")
+            print(f"| {field.capitalize().replace('Vendor', 'Customer')} | {value:.0f}% |")
     if skipped:
         print(f"\nNot scored: {', '.join(skipped)}. Run again before quoting results.")
     return 1 if skipped else 0

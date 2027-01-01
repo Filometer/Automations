@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.extractor import ExtractionError, extract
+from app.extractor import ExtractionError, build_prompt, extract
 
 REPLY = {
     "document_type": "handwritten_receipt",
@@ -42,3 +42,10 @@ def test_bad_amount_is_reported(tmp_path):
 def test_unsupported_file_is_rejected(tmp_path):
     with pytest.raises(ExtractionError, match="Unsupported"):
         extract(tmp_path / "notes.docx", fake_client(REPLY), "test-model")
+
+
+def test_own_business_name_is_added_to_the_prompt(monkeypatch):
+    monkeypatch.setenv("BUSINESS_NAME", "Example Stores")
+    assert "'Example Stores'" in build_prompt()
+    monkeypatch.delenv("BUSINESS_NAME")
+    assert "being paid is" not in build_prompt()

@@ -60,7 +60,7 @@ with right:
     st.caption(f"Model confidence: {row['confidence_score']}/10")
     if row["currency"] != "NGN":
         st.warning(f"Read as {row['currency']}. Enter the amount in naira.")
-    vendor = st.text_input("Vendor", row["extracted_vendor"], key=f"v{receipt_id}")
+    vendor = st.text_input("Customer", row["extracted_vendor"], key=f"v{receipt_id}")
     amount = st.text_input("Amount (NGN)", str(row["extracted_amount"]), key=f"a{receipt_id}")
     when = st.date_input("Date", row["transaction_date"], key=f"d{receipt_id}")
     ref = st.text_input("Reference", row["transaction_ref"] or "", key=f"r{receipt_id}")
