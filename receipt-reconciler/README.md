@@ -7,7 +7,7 @@ expected orders, and sends doubtful cases to a person for review.
 
 - [x] Phase 1: schemas, database tables, test data format
 - [x] Phase 2: vision extraction and reconciliation
-- [ ] Phase 3: API (done), review dashboard (done), evaluation
+- [x] Phase 3: API, review dashboard, evaluation script
 
 ## Setup
 
@@ -50,4 +50,12 @@ keep it on your own computer.
 
 ```bash
 python -m streamlit run dashboard.py
+```
+
+## Measure accuracy
+
+After filling in the test dataset:
+
+```bash
+python -m scripts.evaluate
 ```
