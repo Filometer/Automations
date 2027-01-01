@@ -1,64 +1,88 @@
 # Receipt & Invoice Reconciler
 
-Reads receipts, PDF invoices and bank transfer screenshots, matches them to
-expected orders, and sends doubtful cases to a person for review.
+Small businesses lose hours matching payment screenshots and paper receipts to
+what customers owe. This tool reads each one with Gemini, matches it to an open
+order, and sends anything doubtful to a person.
 
-It tracks money **customers pay you**. In the code and database, `vendor_name`
-holds the customer's name.
+![Review screen showing a part payment waiting for approval](images/review-screen.png)
 
-## Status
+*Review screen with made-up test data.*
 
-- [x] Phase 1: schemas, database tables, test data format
-- [x] Phase 2: vision extraction and reconciliation
-- [x] Phase 3: API, review dashboard, evaluation script
+## How it works
+
+Customers send their receipts as they normally do. The business owner uploads
+them.
+
+```mermaid
+flowchart LR
+    A[Receipt, invoice or<br>transfer screenshot] --> B[Gemini extracts<br>customer, amount, date, reference]
+    B --> C{Clean match to<br>an open order?}
+    C -- Yes --> D[Order marked paid]
+    C -- No --> E[Review screen:<br>correct, approve or delete]
+    E -- Approve --> F[Order marked<br>paid or part-paid]
+```
+
+A receipt goes to review when:
+
+- the model's confidence is below 8 out of 10
+- the currency is not naira
+- no open order matches the customer, or more than one fits equally well
+- the amount differs from the balance owed by more than ₦1
+
+A transaction reference that was already recorded is refused.
+
+## Built with
+
+Python, Gemini API (structured output), Pydantic, RapidFuzz, PostgreSQL
+(Supabase), FastAPI, Streamlit, pytest.
+
+## Testing so far
+
+- Automated tests cover the data rules, extraction handling, matching, API and
+  scoring, using stand-ins for Gemini.
+- Tried by hand on 2 handwritten receipts and 2 OPay transfers. This is too few
+  to quote an accuracy figure.
+- Not yet tried: PDF invoices, GTBank and Moniepoint screenshots.
+
+## Limits
+
+- **It does not confirm that money arrived.** Screenshots can be faked, so check
+  the bank account before releasing goods.
+- It runs on one computer and has no login. Do not expose it to the internet.
+- Orders are added directly in the database.
 
 ## Setup
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+source .venv/bin/activate      # Git Bash on Windows: source .venv/Scripts/activate
 pip install -r requirements.txt
+cp .env.example .env           # then add your Gemini key and database URL
 pytest
 ```
 
-## Database
+In Supabase's SQL Editor, run `db/schema.sql`, then `db/seed.sql` for sample
+orders. Check the connections with `python -m scripts.check_setup`.
 
-Create a Supabase project, then run `db/schema.sql` and `db/seed.sql` in its
-SQL Editor.
+In the code and database, `vendor_name` holds the customer's name.
 
-## Test dataset
+## Use
 
-1. Put 20-30 files in `data/samples/` (ignored by git).
-2. Copy `data/ground_truth.example.json` to `data/ground_truth.json` and type
-   the correct values for each file.
-3. Run `python -m scripts.validate_ground_truth`.
-
-## Reconcile a file
-
-```bash
-python -m scripts.reconcile data/samples/001_handwritten.jpg          # preview
-python -m scripts.reconcile data/samples/001_handwritten.jpg --save   # store it
-```
-
-## Run the API
-
-```bash
-python -m uvicorn app.api:app
-```
-
-Open http://127.0.0.1:8000/docs to upload a file. The API has no login, so
-keep it on your own computer.
-
-## Review flagged receipts
-
-```bash
-python -m streamlit run dashboard.py
-```
+| Task | Command |
+|---|---|
+| Upload through the API, at http://127.0.0.1:8000/docs | `python -m uvicorn app.api:app` |
+| Review flagged receipts | `python -m streamlit run dashboard.py` |
+| Preview one file | `python -m scripts.reconcile FILE` |
+| Preview and save | `python -m scripts.reconcile FILE --save` |
 
 ## Measure accuracy
 
-After filling in the test dataset:
+1. Put test files in `data/samples/` (ignored by git).
+2. Copy `data/ground_truth.example.json` to `data/ground_truth.json` and type
+   the correct values for each file.
+3. Run `python -m scripts.evaluate`.
 
-```bash
-python -m scripts.evaluate
-```
+## Next
+
+- Test on 20–30 varied documents and publish the results
+- Let customers send receipts through a Telegram bot (n8n)
