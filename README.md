@@ -1,6 +1,6 @@
 # Automations
 
-A collection of real-world business automation and AI agent projects, built with n8n, make and zapier. Each project solves an actual business problem, with a focus on the hard parts: decision logic, edge cases, and reliable handling of dates, data, and failures.
+A collection of real-world business automation and AI agent projects, built with n8n, make, zapier and Python. Each project solves an actual business problem, with a focus on the hard parts: decision logic, edge cases, and reliable handling of dates, data, and failures.
 
 ## Projects
 
@@ -13,6 +13,7 @@ A collection of real-world business automation and AI agent projects, built with
 | [Dispatch Planner Agent](https://github.com/Filometer/Automations/blob/main/dispatch-planner-agent) | AI agent that reads daily orders and fleet data, builds an optimized delivery plan respecting vehicle capacity, zones, and time windows, routes it through human approval, then notifies each driver individually via WhatsApp | AI agents, human-in-the-loop design, Google Sheets, WhatsApp Business API, n8n workflow orchestration |
 | [Cohort Payment System](https://github.com/Filometer/Automations/blob/main/cohort-payment-system) | Handles course enrollment and Paystack payments end to end, with webhook verification, duplicate-payment protection, confirmation emails, and an automatic balance reminder 30 days after a part payment | n8n, Paystack API, webhooks, idempotency, Brevo, Data Tables |
 | [AI Inquiry Responder](https://github.com/Filometer/Automations/blob/main/make-inquiry-ai-responder) | Captures online-store inquiries, logs them to Sheets, writes a personalised AI reply, routes by budget, emails the customer after a delay, and alerts the sales team on Telegram | Make.com, Tally, Google Gemini, Google Sheets, Gmail, Telegram, error handling |
+| [Receipt Reconciler](https://github.com/Filometer/Automations/blob/main/receipt-reconciler) | Reads receipts and transfer screenshots with Gemini, matches them to customer orders, and sends doubtful ones to a person for approval | Python, FastAPI, Gemini API, PostgreSQL, Streamlit, fuzzy matching, human-in-the-loop |
 
 ## About
 
