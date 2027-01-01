@@ -24,7 +24,7 @@ def use_temp_folder(monkeypatch, tmp_path):
 
 def test_upload_returns_decision_and_keeps_file(monkeypatch, tmp_path):
     use_temp_folder(monkeypatch, tmp_path)
-    monkeypatch.setattr(api, "process", lambda path: (RESULT, Decision(3, ())))
+    monkeypatch.setattr(api, "process", lambda path, from_customer: (RESULT, Decision(3, ())))
     response = send("../../evil.jpg")
     assert response.status_code == 200
     assert response.json()["order_id"] == 3
@@ -34,7 +34,7 @@ def test_upload_returns_decision_and_keeps_file(monkeypatch, tmp_path):
 def test_duplicate_is_refused_and_file_removed(monkeypatch, tmp_path):
     use_temp_folder(monkeypatch, tmp_path)
 
-    def duplicate(path):
+    def duplicate(path, from_customer):
         raise db.DuplicateReceipt("T1")
 
     monkeypatch.setattr(api, "process", duplicate)
@@ -44,3 +44,18 @@ def test_duplicate_is_refused_and_file_removed(monkeypatch, tmp_path):
 
 def test_wrong_file_type_is_refused():
     assert send("notes.docx").status_code == 415
+
+
+def test_api_key_is_required_when_set(monkeypatch):
+    monkeypatch.setenv("API_KEY", "secret")
+    assert send().status_code == 401
+    response = client.post(
+        "/upload-receipt",
+        headers={"X-API-Key": "secret"},
+        files={"file": ("notes.docx", b"x")},
+    )
+    assert response.status_code == 415  # past the key check
+
+
+def test_customer_uploads_are_never_accepted_automatically():
+    assert api.hold_for_owner(Decision(3, ())).needs_review

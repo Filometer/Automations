@@ -1,12 +1,14 @@
 """Upload endpoint. Run with: python -m uvicorn app.api:app"""
 
 import os
+import secrets
 import uuid
+from dataclasses import replace
 from pathlib import Path
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, UploadFile
 from google.genai import errors
 from pydantic import BaseModel
 
@@ -31,18 +33,37 @@ class UploadResponse(BaseModel):
     reasons: list[str]
 
 
-def process(path: Path) -> tuple[ExtractionResult, Decision]:
+def check_key(x_api_key: str = Header(default="")) -> None:
+    """When API_KEY is set in .env, every upload must send it."""
+    expected = os.getenv("API_KEY", "")
+    if expected and not secrets.compare_digest(x_api_key.encode(), expected.encode()):
+        raise HTTPException(401, "Missing or wrong API key")
+
+
+def hold_for_owner(decision: Decision) -> Decision:
+    """A customer's screenshot is a claim, not proof of payment."""
+    reason = "sent by a customer: confirm the money arrived"
+    return replace(decision, reasons=(*decision.reasons, reason))
+
+
+def process(path: Path, from_customer: bool) -> tuple[ExtractionResult, Decision]:
     """Read the file, match it and save the outcome."""
     client = make_client()
     result = extract(path, client, os.environ["GEMINI_MODEL"])
     with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=15) as connection:
         decision = reconcile(result, db.open_orders(connection))
+        if from_customer:
+            decision = hold_for_owner(decision)
         db.save(connection, result, decision, path.relative_to(ROOT).as_posix())
     return result, decision
 
 
-@app.post("/upload-receipt", response_model=UploadResponse)
-def upload_receipt(file: UploadFile) -> UploadResponse:
+@app.post(
+    "/upload-receipt", response_model=UploadResponse, dependencies=[Depends(check_key)]
+)
+def upload_receipt(
+    file: UploadFile, from_customer: bool = Form(False)
+) -> UploadResponse:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in MEDIA_TYPES:
         raise HTTPException(415, "Send a JPG, PNG, WEBP or PDF file")
@@ -55,7 +76,7 @@ def upload_receipt(file: UploadFile) -> UploadResponse:
     path.write_bytes(data)
     saved = False
     try:
-        result, decision = process(path)
+        result, decision = process(path, from_customer)
         saved = True
     except db.DuplicateReceipt:
         raise HTTPException(409, "This transaction reference is already recorded")
