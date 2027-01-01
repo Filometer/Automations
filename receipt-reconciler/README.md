@@ -7,7 +7,7 @@ expected orders, and sends doubtful cases to a person for review.
 
 - [x] Phase 1: schemas, database tables, test data format
 - [x] Phase 2: vision extraction and reconciliation
-- [ ] Phase 3: API, review dashboard, evaluation
+- [ ] Phase 3: API (done), review dashboard (done), evaluation
 
 ## Setup
 
@@ -45,3 +45,9 @@ python -m uvicorn app.api:app
 
 Open http://127.0.0.1:8000/docs to upload a file. The API has no login, so
 keep it on your own computer.
+
+## Review flagged receipts
+
+```bash
+python -m streamlit run dashboard.py
+```

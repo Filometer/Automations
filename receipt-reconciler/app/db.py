@@ -12,8 +12,10 @@ class DuplicateReceipt(Exception):
 
 def open_orders(connection: psycopg.Connection) -> list[Order]:
     rows = connection.execute(
-        "select id, vendor_name, expected_amount from expected_orders "
-        "where status <> 'paid' order by id for update"
+        "select o.id, o.vendor_name, o.expected_amount - coalesce("
+        "(select sum(r.extracted_amount) from reconciled_receipts r "
+        "where r.order_id = o.id and not r.needs_review), 0) "
+        "from expected_orders o where o.status <> 'paid' order by o.id for update"
     ).fetchall()
     return [Order(*row) for row in rows]
 

@@ -1,0 +1,66 @@
+"""Database actions a person takes on flagged receipts."""
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+import psycopg
+from psycopg.rows import dict_row
+
+from app.db import DuplicateReceipt
+from app.matching import AMOUNT_TOLERANCE
+
+
+@dataclass(frozen=True)
+class Correction:
+    order_id: int
+    vendor_name: str
+    amount: Decimal
+    transaction_date: date | None
+    transaction_ref: str | None
+
+
+def pending(connection: psycopg.Connection) -> list[dict]:
+    with connection.cursor(row_factory=dict_row) as cursor:
+        return cursor.execute(
+            "select * from reconciled_receipts where needs_review order by id"
+        ).fetchall()
+
+
+def approve(connection: psycopg.Connection, receipt_id: int, fix: Correction) -> str:
+    """Save the corrected receipt and return the order's new status."""
+    order = connection.execute(
+        "select expected_amount from expected_orders where id = %s for update",
+        (fix.order_id,),
+    ).fetchone()
+    try:
+        updated = connection.execute(
+            "update reconciled_receipts set order_id = %s, extracted_vendor = %s, "
+            "extracted_amount = %s, currency = 'NGN', transaction_date = %s, "
+            "transaction_ref = %s, needs_review = false "
+            "where id = %s and needs_review",
+            (fix.order_id, fix.vendor_name, fix.amount, fix.transaction_date,
+             fix.transaction_ref or None, receipt_id),
+        ).rowcount
+    except psycopg.errors.UniqueViolation as error:
+        raise DuplicateReceipt(fix.transaction_ref) from error
+    if order is None or updated != 1:
+        raise LookupError("This receipt or order is no longer available")
+
+    paid = connection.execute(
+        "select sum(extracted_amount) from reconciled_receipts "
+        "where order_id = %s and not needs_review",
+        (fix.order_id,),
+    ).fetchone()[0]
+    status = "paid" if paid >= order[0] - AMOUNT_TOLERANCE else "partial"
+    connection.execute(
+        "update expected_orders set status = %s where id = %s", (status, fix.order_id)
+    )
+    return status
+
+
+def reject(connection: psycopg.Connection, receipt_id: int) -> None:
+    """Delete a flagged receipt, such as a second copy. Orders are not changed."""
+    connection.execute(
+        "delete from reconciled_receipts where id = %s and needs_review", (receipt_id,)
+    )
