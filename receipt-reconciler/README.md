@@ -6,7 +6,7 @@ expected orders, and sends doubtful cases to a person for review.
 ## Status
 
 - [x] Phase 1: schemas, database tables, test data format
-- [ ] Phase 2: vision extraction and reconciliation
+- [x] Phase 2: vision extraction and reconciliation
 - [ ] Phase 3: API, review dashboard, evaluation
 
 ## Setup
@@ -29,3 +29,10 @@ SQL Editor.
 2. Copy `data/ground_truth.example.json` to `data/ground_truth.json` and type
    the correct values for each file.
 3. Run `python -m scripts.validate_ground_truth`.
+
+## Reconcile a file
+
+```bash
+python -m scripts.reconcile data/samples/001_handwritten.jpg          # preview
+python -m scripts.reconcile data/samples/001_handwritten.jpg --save   # store it
+```
