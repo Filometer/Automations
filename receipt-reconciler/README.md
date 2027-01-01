@@ -75,6 +75,20 @@ In the code and database, `vendor_name` holds the customer's name.
 | Preview one file | `python -m scripts.reconcile FILE` |
 | Preview and save | `python -m scripts.reconcile FILE --save` |
 
+## Telegram intake (n8n)
+
+Customers send a photo or PDF to a Telegram bot. The workflow in
+`n8n/telegram-receipts.json` checks for messages every 30 seconds, uploads each
+file to the API and replies that it was received. Every customer upload waits
+for the owner's approval.
+
+1. Create a bot with @BotFather and set `API_KEY` in `.env`.
+2. Start the API on the same machine as n8n.
+3. Import the workflow, fill in the **Settings** node and activate it.
+
+The bot token is stored in the Settings node, so remove it before exporting or
+sharing the workflow.
+
 ## Measure accuracy
 
 1. Put test files in `data/samples/` (ignored by git).
@@ -85,4 +99,4 @@ In the code and database, `vendor_name` holds the customer's name.
 ## Next
 
 - Test on 20–30 varied documents and publish the results
-- Let customers send receipts through a Telegram bot (n8n)
+- Tell the customer on Telegram when their payment is approved
