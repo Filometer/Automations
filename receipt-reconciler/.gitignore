@@ -7,3 +7,6 @@ __pycache__/
 data/samples/*
 !data/samples/.gitkeep
 data/ground_truth.json
+
+# Files received by the API (real receipts)
+uploads/

@@ -36,3 +36,12 @@ SQL Editor.
 python -m scripts.reconcile data/samples/001_handwritten.jpg          # preview
 python -m scripts.reconcile data/samples/001_handwritten.jpg --save   # store it
 ```
+
+## Run the API
+
+```bash
+python -m uvicorn app.api:app
+```
+
+Open http://127.0.0.1:8000/docs to upload a file. The API has no login, so
+keep it on your own computer.
