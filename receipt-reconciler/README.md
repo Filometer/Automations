@@ -1,0 +1,31 @@
+# Receipt & Invoice Reconciler
+
+Reads receipts, PDF invoices and bank transfer screenshots, matches them to
+expected orders, and sends doubtful cases to a person for review.
+
+## Status
+
+- [x] Phase 1: schemas, database tables, test data format
+- [ ] Phase 2: vision extraction and reconciliation
+- [ ] Phase 3: API, review dashboard, evaluation
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+pytest
+```
+
+## Database
+
+Create a Supabase project, then run `db/schema.sql` and `db/seed.sql` in its
+SQL Editor.
+
+## Test dataset
+
+1. Put 20-30 files in `data/samples/` (ignored by git).
+2. Copy `data/ground_truth.example.json` to `data/ground_truth.json` and type
+   the correct values for each file.
+3. Run `python -m scripts.validate_ground_truth`.

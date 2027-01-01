@@ -1,0 +1,24 @@
+[
+  {
+    "file_name": "001_opay_transfer.jpg",
+    "document_type": "transfer_screenshot",
+    "vendor_name": "Adebayo Foods Ltd",
+    "amount": "45000.00",
+    "currency": "NGN",
+    "transaction_date": "2026-12-14",
+    "transaction_ref": "EXAMPLE-REF-0001",
+    "line_items": []
+  },
+  {
+    "file_name": "002_handwritten.jpg",
+    "document_type": "handwritten_receipt",
+    "vendor_name": "Mama Nkechi Provisions",
+    "amount": "17250.00",
+    "currency": "NGN",
+    "transaction_date": "2026-12-21",
+    "transaction_ref": null,
+    "line_items": [
+      {"description": "Rice 10kg", "quantity": "1", "unit_price": "17250.00", "total": "17250.00"}
+    ]
+  }
+]
