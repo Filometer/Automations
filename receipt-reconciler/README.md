@@ -82,6 +82,8 @@ Customers send a photo or PDF to a Telegram bot. The workflow in
 file to the API and replies that it was received. Every customer upload waits
 for the owner's approval.
 
+![n8n workflow that takes receipts from Telegram to the API](images/telegram-workflow.png)
+
 1. Create a bot with @BotFather and set `API_KEY` in `.env`.
 2. Start the API on the same machine as n8n.
 3. Import the workflow, fill in the **Settings** node and activate it.
