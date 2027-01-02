@@ -63,6 +63,17 @@ def approve(connection: psycopg.Connection, receipt_id: int, fix: Correction) ->
     return status
 
 
+def balance(connection: psycopg.Connection, order_id: int) -> Decimal:
+    """What is still owed on an order after approved receipts."""
+    return connection.execute(
+        "select greatest(o.expected_amount - coalesce(sum(r.extracted_amount), 0), 0) "
+        "from expected_orders o left join reconciled_receipts r "
+        "on r.order_id = o.id and not r.needs_review "
+        "where o.id = %s group by o.id",
+        (order_id,),
+    ).fetchone()[0]
+
+
 def reject(connection: psycopg.Connection, receipt_id: int) -> None:
     """Delete a flagged receipt, such as a second copy. Orders are not changed."""
     connection.execute(

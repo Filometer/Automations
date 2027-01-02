@@ -46,7 +46,9 @@ def hold_for_owner(decision: Decision) -> Decision:
     return replace(decision, reasons=(*decision.reasons, reason))
 
 
-def process(path: Path, from_customer: bool) -> tuple[ExtractionResult, Decision]:
+def process(
+    path: Path, from_customer: bool, chat_id: int | None
+) -> tuple[ExtractionResult, Decision]:
     """Read the file, match it and save the outcome."""
     client = make_client()
     result = extract(path, client, os.environ["GEMINI_MODEL"])
@@ -54,7 +56,7 @@ def process(path: Path, from_customer: bool) -> tuple[ExtractionResult, Decision
         decision = reconcile(result, db.open_orders(connection))
         if from_customer:
             decision = hold_for_owner(decision)
-        db.save(connection, result, decision, path.relative_to(ROOT).as_posix())
+        db.save(connection, result, decision, path.relative_to(ROOT).as_posix(), chat_id)
     return result, decision
 
 
@@ -62,7 +64,9 @@ def process(path: Path, from_customer: bool) -> tuple[ExtractionResult, Decision
     "/upload-receipt", response_model=UploadResponse, dependencies=[Depends(check_key)]
 )
 def upload_receipt(
-    file: UploadFile, from_customer: bool = Form(False)
+    file: UploadFile,
+    from_customer: bool = Form(False),
+    chat_id: int | None = Form(None),
 ) -> UploadResponse:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in MEDIA_TYPES:
@@ -76,7 +80,7 @@ def upload_receipt(
     path.write_bytes(data)
     saved = False
     try:
-        result, decision = process(path, from_customer)
+        result, decision = process(path, from_customer, chat_id)
         saved = True
     except db.DuplicateReceipt:
         raise HTTPException(409, "This transaction reference is already recorded")

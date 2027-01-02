@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 
 from app import review
 from app.db import DuplicateReceipt
+from app.notify import approval_message, send_telegram
 
 ROOT = Path(__file__).parent
 load_dotenv(ROOT / ".env")
@@ -91,7 +92,13 @@ with right:
                         receipt_id,
                         review.Correction(order_id, vendor.strip(), value, when, ref.strip()),
                     )
-                st.session_state["message"] = f"Approved. Order {order_id} is now {status}."
+                    owed = review.balance(connection, order_id)
+                note = f"Approved. Order {order_id} is now {status}."
+                if chat_id := row["telegram_chat_id"]:
+                    # Sent only after the approval has been saved.
+                    sent = send_telegram(chat_id, approval_message(value, owed))
+                    note += " Customer notified." if sent else " Could not message the customer."
+                st.session_state["message"] = note
                 st.rerun()
             except DuplicateReceipt:
                 st.error("Another receipt already has this reference.")

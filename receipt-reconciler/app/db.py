@@ -25,17 +25,18 @@ def save(
     result: ExtractionResult,
     decision: Decision,
     image: str,
+    chat_id: int | None = None,
 ) -> None:
     """Record the receipt. Only a clean match marks its order as paid."""
     try:
         connection.execute(
             "insert into reconciled_receipts (order_id, extracted_vendor, "
             "extracted_amount, currency, transaction_date, transaction_ref, "
-            "confidence_score, needs_review, raw_image_url) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "confidence_score, needs_review, raw_image_url, telegram_chat_id) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (decision.order_id, result.vendor_name, result.amount, result.currency,
              result.transaction_date, result.transaction_ref or None,
-             result.confidence_score, decision.needs_review, image),
+             result.confidence_score, decision.needs_review, image, chat_id),
         )
     except psycopg.errors.UniqueViolation as error:
         raise DuplicateReceipt(result.transaction_ref) from error

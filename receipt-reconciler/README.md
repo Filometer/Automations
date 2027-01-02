@@ -80,7 +80,8 @@ In the code and database, `vendor_name` holds the customer's name.
 Customers send a photo or PDF to a Telegram bot. The workflow in
 `n8n/telegram-receipts.json` checks for messages every 30 seconds, uploads each
 file to the API and replies that it was received. Every customer upload waits
-for the owner's approval.
+for the owner's approval, and the bot messages the customer once it is approved.
+Run `db/002_telegram_chat.sql` and set `TELEGRAM_BOT_TOKEN` in `.env` for this.
 
 ![n8n workflow that takes receipts from Telegram to the API](images/telegram-workflow.png)
 
@@ -101,4 +102,4 @@ sharing the workflow.
 ## Next
 
 - Test on 20–30 varied documents and publish the results
-- Tell the customer on Telegram when their payment is approved
+- Add orders from the review screen instead of the database

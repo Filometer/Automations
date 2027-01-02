@@ -24,7 +24,7 @@ def use_temp_folder(monkeypatch, tmp_path):
 
 def test_upload_returns_decision_and_keeps_file(monkeypatch, tmp_path):
     use_temp_folder(monkeypatch, tmp_path)
-    monkeypatch.setattr(api, "process", lambda path, from_customer: (RESULT, Decision(3, ())))
+    monkeypatch.setattr(api, "process", lambda path, from_customer, chat_id: (RESULT, Decision(3, ())))
     response = send("../../evil.jpg")
     assert response.status_code == 200
     assert response.json()["order_id"] == 3
@@ -34,7 +34,7 @@ def test_upload_returns_decision_and_keeps_file(monkeypatch, tmp_path):
 def test_duplicate_is_refused_and_file_removed(monkeypatch, tmp_path):
     use_temp_folder(monkeypatch, tmp_path)
 
-    def duplicate(path, from_customer):
+    def duplicate(path, from_customer, chat_id):
         raise db.DuplicateReceipt("T1")
 
     monkeypatch.setattr(api, "process", duplicate)
