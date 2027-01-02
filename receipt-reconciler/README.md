@@ -10,8 +10,8 @@ order, and sends anything doubtful to a person.
 
 ## How it works
 
-Customers send their receipts as they normally do. The business owner uploads
-them.
+Customers send receipts to a Telegram bot, or the business owner uploads them.
+Everything sent by a customer waits for approval.
 
 ```mermaid
 flowchart LR
