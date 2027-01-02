@@ -8,6 +8,7 @@ import psycopg
 import streamlit as st
 from dotenv import load_dotenv
 
+from app import orders as order_book
 from app import review
 from app.db import DuplicateReceipt
 from app.notify import approval_message, send_telegram
@@ -20,10 +21,27 @@ def connect() -> psycopg.Connection:
     return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=15)
 
 
-st.set_page_config(page_title="Receipt review", layout="wide")
+st.set_page_config(
+    page_title="Receipt review", layout="wide", initial_sidebar_state="expanded"
+)
 st.title("Receipts to review")
 if message := st.session_state.pop("message", None):
     st.success(message)
+
+with st.sidebar:
+    st.header("Add an order")
+    with st.form("add_order", clear_on_submit=False):
+        customer = st.text_input("Customer name", help="As it appears on their transfers")
+        owed_text = st.text_input("Amount (NGN)")
+        order_day = st.date_input("Order date")
+        if st.form_submit_button("Add order"):
+            try:
+                value = order_book.parse_amount(owed_text)
+                with connect() as connection:
+                    new_id = order_book.add_order(connection, customer, value, order_day)
+                st.success(f"Order {new_id} added: {customer.strip()}, NGN {value:,.2f}")
+            except ValueError as error:
+                st.error(str(error))
 
 with connect() as connection:
     receipts = review.pending(connection)

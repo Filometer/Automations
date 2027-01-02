@@ -49,7 +49,7 @@ Python, Gemini API (structured output), Pydantic, RapidFuzz, PostgreSQL
 - **It does not confirm that money arrived.** Screenshots can be faked, so check
   the bank account before releasing goods.
 - It runs on one computer and has no login. Do not expose it to the internet.
-- Orders are added directly in the database.
+- Orders are added one at a time, in the review screen's sidebar.
 
 ## Setup
 
@@ -102,4 +102,4 @@ sharing the workflow.
 ## Next
 
 - Test on 20–30 varied documents and publish the results
-- Add orders from the review screen instead of the database
+- Warn before adding the same order twice
